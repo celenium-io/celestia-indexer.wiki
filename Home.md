@@ -15,7 +15,7 @@ Welcome to the Celestia Indexer documentation. This is a comprehensive indexing 
 
 ### Understanding the System
 
-- **[Architecture](ARCHITECTURE.md)** - How the system is designed and organized
+- **[Architecture](Architecture)** - How the system is designed and organized
   - High-level system design
   - Core components (Indexer, API, Storage)
   - Data flow and processing pipeline
@@ -24,7 +24,7 @@ Welcome to the Celestia Indexer documentation. This is a comprehensive indexing 
 
 ### Building & Running
 
-- **[Development Guide](DEVELOPMENT.md)** - Local development setup
+- **[Development Guide](Development)** - Local development setup
   - Prerequisites and dependencies
   - Environment configuration
   - Running services locally and with Docker
@@ -34,7 +34,7 @@ Welcome to the Celestia Indexer documentation. This is a comprehensive indexing 
 
 ### Contributing
 
-- **[Contributing Guide](CONTRIBUTING.md)** - How to contribute
+- **[Contributing Guide](Contributing)** - How to contribute
   - Project structure overview
   - Code style and conventions
   - Contribution workflow
