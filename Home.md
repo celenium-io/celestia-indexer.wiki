@@ -6,7 +6,7 @@ Welcome to the Celestia Indexer documentation. This is a comprehensive indexing 
 
 **New to the project?** Start here:
 
-1. **[Quick Start Guide](QUICKSTART.md)** - Get running in 5 minutes with Docker Compose
+1. **[Quick Start Guide](Quick-start)** - Get running in 5 minutes with Docker Compose
    - Prerequisites and initial setup
    - Basic operations and troubleshooting
    - API examples and configuration changes
