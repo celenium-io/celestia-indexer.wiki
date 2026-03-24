@@ -1,430 +1,189 @@
-# Quick Start Guide
+# Quick Start
 
-Get the Celestia Indexer running in minutes.
+Get a fully indexed Celestia node running in minutes with Docker Compose.
 
-## 5-Minute Setup (Docker Compose)
+## Prerequisites
 
-### Prerequisites
+- Docker + Docker Compose
+- A running Celestia node with RPC, REST, and WebSocket endpoints accessible
+- **Disk space:** ~3 TB for a full mainnet archive
+- **RAM:** 16 GB minimum recommended
 
-- Docker & Docker Compose installed
-- 16GB RAM available
-- 3TB free disk space
-
-### Step 1: Clone Repository
+## 1. Clone and configure
 
 ```bash
 git clone https://github.com/celenium-io/celestia-indexer.git
 cd celestia-indexer
+cp .env.example .env   # if provided, otherwise create .env manually
 ```
 
-### Step 2: Create Environment File
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env` and add your Celestia node information:
+Edit `.env` with your node endpoints and database credentials:
 
 ```env
-# Celestia Node (required)
-CELESTIA_NODE_URL=http://localhost:26657
-CELESTIA_NODE_API_URL=http://localhost:1317
-CELESTIA_DAL_API_URL=http://localhost:7654
-CELESTIA_NODE_AUTH_TOKEN=xxx
+# Celestia node endpoints
+CELESTIA_NODE_URL=http://your-node:26657
+CELESTIA_NODE_API_URL=http://your-node:1317
+CELESTIA_NODE_WS_URL=ws://your-node:26657/websocket
+CELESTIA_DAL_API_URL=http://your-node:26658
 
-# Database (defaults work locally)
+# Database
 POSTGRES_USER=postgres
-POSTGRES_PASSWORD=postgres123
+POSTGRES_PASSWORD=your_password
+POSTGRES_DB=celestia
+
+# Network
+NETWORK=celestia   # or mocha / arabica
+
+# Optional: Celestials profile data
+CELESTIALS_API_URL=https://celestials.celenium.io
+CELENIUM_BLOBS_API_URL=https://api-mainnet.celenium.io
 ```
 
-**Getting your Node Token:**
-
-If running a Celestia full node:
+## 2. Start services
 
 ```bash
-celestia full auth read
-```
-
-### Step 3: Start Services
-
-```bash
-docker-compose up -d
+docker-compose up -d --build
+# or:
+make compose
 ```
 
 This starts:
-- PostgreSQL database (localhost:5432)
-- Valkey cache (localhost:6379)  
-- Indexer (indexing blocks)
-- API (localhost:9876)
-- Private API (localhost:9877)
+- **db** — TimescaleDB 15.8 on `127.0.0.1:5432`
+- **cache** — Valkey 8.0.2 on `127.0.0.1:6379`
+- **indexer** — begins syncing from the Celestia node
+- **api** — public REST API on `127.0.0.1:9876`
+- **private-api** — admin API on `127.0.0.1:9877`
 
-### Step 4: Verify Everything Works
+## 3. Verify
+
+Check that the API is responding:
 
 ```bash
-# Check service status
-docker-compose ps
-
-# View indexer logs
-docker-compose logs -f indexer
-
-# Query head
 curl http://localhost:9876/v1/head
 ```
 
-**Expected response:**
+Example response:
+
 ```json
 {
-    "id": 1,
-    "version": 6,
-    "name": "celestia_indexer",
-    "chain_id": "celestia",
-    "last_height": 8901917,
-    "hash": "4fc1d2443a4bd47cff73e8d7f89c0b105f9b1cb2a25eab5c443ab51b812c0972",
-    "last_time": "2025-12-11T13:18:02.074634Z",
-    "total_tx": 44478951,
-    "total_accounts": 1677056,
-    "total_fee": "371369843728",
-    "total_blobs_size": 3330685883684,
-    "total_proposals": 8,
-    "total_validators": 283,
-    "total_supply": "1157137007827786",
-    "total_voting_power": "436808778",
-    "total_namespaces": 1033,
-    "total_ibc_clients": 148,
-    "synced": true
+  "id": 1,
+  "hash": "...",
+  "height": 2500000,
+  "time": "2024-01-15T12:00:00Z",
+  "stats": {
+    "tx_count": 42,
+    "blobs_count": 10,
+    "blobs_size": 102400
+  }
 }
+```
+
+Check sync progress in logs:
+
+```bash
+docker-compose logs -f indexer
 ```
 
 ## Common Operations
 
-### View Logs
+### View logs
 
 ```bash
-# All services
-docker-compose logs -f
-
-# Specific service
-docker-compose logs -f indexer
-docker-compose logs -f api
-docker-compose logs -f db
-
-# Last 100 lines, follow
-docker-compose logs --tail=100 -f
+docker-compose logs -f            # all services
+docker-compose logs -f indexer    # indexer only
+docker-compose logs -f api        # API only
 ```
 
-### Access Database
+### Stop and restart
 
 ```bash
-# Connect directly
-docker-compose exec db psql -U postgres -d celestia
-
-# Common queries
-psql> SELECT COUNT(*) FROM blocks;
-psql> SELECT COUNT(*) FROM transactions;
-psql> SELECT COUNT(*) FROM blobs;
-```
-
-### Stop Services
-
-```bash
-# Stop all services (keeps data)
 docker-compose down
-
-# Stop and remove volumes (deletes data)
-docker-compose down -v
+docker-compose up -d
 ```
 
-### Restart Services
+### Access the database directly
 
 ```bash
-# Restart all
-docker-compose restart
-
-# Restart specific service
-docker-compose restart indexer
-docker-compose restart api
+docker-compose exec db psql -U $POSTGRES_USER -d $POSTGRES_DB
 ```
 
-### View Configuration
+### Query examples
 
 ```bash
-# Show current environment
-docker-compose config
+# Latest block
+curl http://localhost:9876/v1/head
 
-# Show service ports
-docker-compose ps
+# Block by height
+curl http://localhost:9876/v1/block/1000000
+
+# Address info
+curl http://localhost:9876/v1/address/celestia1qgjla...
+
+# Recent transactions
+curl "http://localhost:9876/v1/tx?limit=10"
+
+# Rollup leaderboard
+curl http://localhost:9876/v1/rollup
+
+# Gas price estimate
+curl http://localhost:9876/v1/gas/price
 ```
 
-## API Quick Examples
-
-### Get Latest Blocks
-
-```bash
-curl http://localhost:9876/v1/blocks
-```
-
-### Get Block by Height
-
-```bash
-curl http://localhost:9876/v1/blocks/100000
-```
-
-### Get Address Info
-
-```bash
-curl http://localhost:9876/v1/address/celestia1abc123...
-```
-
-### Get Block Transactions
-
-```bash
-curl "http://localhost:9876/v1/blocks/100000/txs"
-```
-
-### Get Namespaces
-
-```bash
-curl http://localhost:9876/v1/namespaces
-```
-
-### API Documentation
-
-```
-http://localhost:9876/v1/docs
-```
+Full API reference: [api-docs.celenium.io](https://api-docs.celenium.io)
 
 ## Troubleshooting
 
-### Services Won't Start
+### Port conflict
 
-**Check logs:**
-```bash
-docker-compose logs
-```
+If `5432`, `6379`, `9876`, or `9877` are already in use, override in `docker-compose.yml` or set different `API_PORT`, `PRIVATE_API_PORT` env vars.
 
-**Common causes:**
-- Port already in use (change in `docker-compose.yml`)
-- Not enough disk space
-- Not enough memory
-- Celestia node unavailable
-
-### Database Connection Error
+### Database connection refused
 
 ```bash
-# Check if database is running
-docker-compose ps db
-
-# Restart database
-docker-compose restart db
-
-# Check database logs
-docker-compose logs db
+docker-compose ps       # check db container is running
+docker-compose logs db  # look for startup errors
 ```
 
-### Indexer Not Progressing
+### Indexer not progressing
 
 ```bash
-# Check indexer logs
-docker-compose logs -f indexer
-
-# Verify Celestia node is accessible
-curl http://localhost:26657/status
-
-# Check database for blocks
-docker-compose exec db psql -U postgres -d celestia -c \
-  "SELECT COUNT(*) FROM blocks;"
+docker-compose logs indexer | grep -i error
 ```
 
-### API Returns 500 Error
+Common causes:
+- Node endpoints unreachable — verify `CELESTIA_NODE_URL`
+- Database not ready — wait for the `db` container to be healthy
+- Chain is pruned — the node does not have the required historical blocks
+
+### Out of memory
+
+Reduce `POSTGRES_MAX_OPEN_CONNECTIONS` and `INDEXER_REQUEST_BULK_SIZE`. 16 GB RAM is a practical minimum for mainnet.
+
+## Development Setup (without Docker)
+
+For running individual components without Docker Compose:
+
+**Requirements:** Go 1.26.x, PostgreSQL + TimescaleDB extension, Valkey
 
 ```bash
-# Check API logs
-docker-compose logs -f api
+make init
 
-# Restart API
-docker-compose restart api
-
-# Verify database connectivity
-docker-compose exec api psql -h db -U postgres -d celestia -c "SELECT 1;"
+# Run each service separately
+make indexer
+make api
+make private_api
+make celestials
 ```
 
-### High Memory Usage
+See [Development](Development) for the full development guide.
 
-```bash
-# Check which service uses most memory
-docker stats
+## Production Recommendations
 
-# Reduce memory allocation
-# Edit docker-compose.yml:
-# services:
-#   indexer:
-#     deploy:
-#       resources:
-#         limits:
-#           memory: 4G
-
-docker-compose restart
-```
-
-## Performance Tuning
-
-### For Faster Indexing
-
-Edit `.env`:
-
-```env
-# Increase bulk size (more data per request)
-INDEXER_REQUEST_BULK_SIZE=20
-```
-
-Restart:
-```bash
-docker-compose restart indexer
-```
-
-### For Better API Performance
-
-```env
-# Enable caching
-CACHE_ENABLED=true
-
-# Increase connection pool
-DB_MAX_CONNECTIONS=100
-```
-
-Restart:
-```bash
-docker-compose restart api
-```
-
-## Next Steps
-
-### Development
-
-To develop locally:
-
-```bash
-# Prerequisites
-# - Go 1.25+
-# - PostgreSQL running
-
-# Start only database and cache
-docker-compose up -d db cache
-
-# Run indexer locally
-cd cmd/indexer && go run . -c ../../configs/dipdup.yml
-
-# In another terminal, run API
-cd cmd/api && go run . -c ../../configs/dipdup.yml
-
-# In another terminal, run private API
-cd cmd/private_api && go run . -c ../../configs/dipdup.yml
-```
-
-### Production Deployment
-
-For production setup, see [DEPLOYMENT.md](DEPLOYMENT.md).
-
-Key differences:
-- Use managed PostgreSQL (AWS RDS, etc.)
-- Use managed Redis (ElastiCache, etc.)
-- Enable monitoring and alerting
-- Configure backups and recovery
-- Use load balancers for APIs
-- Set up proper security groups
-- Enable TLS/SSL for all connections
-
-## Common Configuration Changes
-
-### Change API Port
-
-Edit `docker-compose.yml`:
-
-```yaml
-api:
-  ports:
-    - "127.0.0.1:8080:9876"  # Changed from 9876 to 8080
-```
-
-Then access at: `http://localhost:8080`
-
-### Use Existing PostgreSQL
-
-Edit `docker-compose.yml` and `.env`:
-
-Remove `db` service from `docker-compose.yml`:
-```yaml
-# Remove the db service entirely
-```
-
-Edit `.env`:
-```env
-POSTGRES_HOST=your-postgres-host.com
-POSTGRES_PORT=5432
-POSTGRES_USER=your_user
-POSTGRES_PASSWORD=your_password
-POSTGRES_DB=your_db
-```
-
-### Enable Sentry Error Tracking
-
-Add to `.env`:
-
-```env
-SENTRY_DSN=https://xxx@sentry.io/12345
-SENTRY_ENVIRONMENT=production
-```
-
-### Enable Profiling
-
-Add to `.env`:
-
-```env
-PYROSCOPE_ENABLED=true
-PYROSCOPE_URL=http://localhost:4040
-```
-
-## Getting Help
-
-- **Documentation**: https://api-docs.celenium.io/
-- **Celestia Docs**: https://docs.celestia.org/
-- **GitHub Issues**: https://github.com/celenium-io/celestia-indexer/issues
-
-## What's Running?
-
-After `docker-compose up -d`:
-
-| Service | URL | Purpose |
-|---------|-----|---------|
-| API | http://localhost:9876 | REST API for blockchain data |
-| Swagger | http://localhost:9876/swagger/ | API documentation |
-| Private API | http://localhost:9877 | Admin operations |
-| Database | localhost:5432 | PostgreSQL |
-| Cache | localhost:6379 | Valkey/Redis |
-
-## Useful Commands
-
-```bash
-# Full system restart
-docker-compose down && docker-compose up -d
-
-# View real-time metrics
-docker stats
-
-# Check service health
-docker-compose ps
-
-# Force rebuild images
-docker-compose build --no-cache
-
-# Prune unused Docker resources
-docker system prune -a
-
-# Export database
-docker-compose exec db pg_dump -U postgres celestia > backup.sql
-
-# Restore database
-docker-compose exec -T db psql -U postgres celestia < backup.sql
-```
-
-**Ready to get started?** Run `docker-compose up -d` and access your API at `http://localhost:9876`!
+- Use a managed PostgreSQL/TimescaleDB service (e.g. AWS RDS + TimescaleDB extension, Timescale Cloud)
+- Use a managed Valkey/Redis service (e.g. AWS ElastiCache)
+- Place a reverse proxy (nginx, Caddy) in front of the API with TLS termination
+- Set `API_RATE_LIMIT` to protect the API from abuse
+- Set `SENTRY_DSN` for error tracking
+- Set `PROFILER_SERVER` for Pyroscope performance profiling
+- Monitor via the Prometheus `/metrics` endpoint (`API_PROMETHEUS_ENABLED=true` by default)
+- Bind services to `127.0.0.1` (default in docker-compose) and expose only through a load balancer
