@@ -1,533 +1,170 @@
-# Contributing & Project Structure
+# Contributing
 
 ## Project Structure
 
-### Directory Organization
-
 ```
-celestia-indexer/
-├── adr/                          # Architecture Decision Records
-│   ├── adr-template.md          # Template for new ADRs
-│   └── adr-*.md                 # Decision records
-│
-├── build/                        # Build configurations
-│   ├── api/Dockerfile           # API service Docker image
-│   ├── indexer/Dockerfile       # Indexer service Docker image
-│   ├── private_api/Dockerfile   # Private API Docker image
-│   └── celestials/Dockerfile    # Celestials service Docker image
-│
-├── cmd/                          # Application entry points
-│   ├── api/
-│   │   ├── main.go              # API server entry point
-│   │   ├── init.go              # Initialization logic
-│   │   ├── config.go            # Configuration parsing
-│   │   ├── routes_test.go       # Route tests
-│   │   ├── sentry_middleware.go # Error tracking
-│   │   ├── timeout.go           # Timeout handling
-│   │   ├── handler/             # HTTP request handlers
-│   │   ├── bus/                 # Event bus
-│   │   ├── cache/               # Caching layer
-│   │   ├── docs/                # Swagger docs
-│   │   ├── gas/                 # Gas estimation
-│   │   ├── hyperlane/           # Hyperlane integration
-│   │   ├── ibc_relayer/         # IBC relay logic
-│   │   ├── markdown/            # Markdown rendering
-│   │   └── assets/              # Static assets
-│   │
-│   ├── indexer/
-│   │   ├── main.go              # Indexer entry point
-│   │   └── init.go              # Initialization
-│   │
-│   ├── private_api/
-│   │   ├── main.go              # Private API entry point
-│   │   ├── init.go              # Initialization
-│   │   ├── config.go            # Configuration
-│   │   ├── admin_middleware.go  # Auth middleware
-│   │   └── handler/             # Admin handlers
-│   │
-│   └── celestials/
-│       ├── main.go              # Celestials entry point
-│       └── init.go              # Initialization
-│
-├── configs/                      # Configuration files
-│   └── dipdup.yml               # Main configuration (DipDup format)
-│
-├── database/                     # Database scripts
-│   ├── views/                   # Materialized views
-│   │   ├── 00_block_stats_*.sql
-│   │   ├── 01_namespace_stats_*.sql
-│   │   ├── 02_rollup_stats_*.sql
-│   │   ├── 03_staking_*.sql
-│   │   ├── 04_leaderboard*.sql
-│   │   └── ...
-│   │
-│   └── functions/               # Database functions
-│       ├── 00_add_view_refresh_job.sql
-│       ├── 01_refresh_materialized_view.sql
-│       └── 02_add_job_refresh_materialized_view.sql
-│
-├── internal/                    # Internal packages (not exported)
-│   ├── blob/
-│   │   ├── storage.go          # Blob storage interface
-│   │   ├── storage_test.go     # Storage tests
-│   │   ├── celenium.go         # Celenium storage impl
-│   │   ├── r2.go               # Cloudflare R2 impl
-│   │   ├── s3.go               # AWS S3 implementation
-│   │   └── mock.go             # Mock for testing
-│   │
-│   ├── currency/
-│   │   ├── currency.go         # Currency utilities
-│   │   └── currency_test.go    # Currency tests
-│   │
-│   ├── math/
-│   │   ├── shares.go           # Share calculations
-│   │   ├── shares_test.go      # Share tests
-│   │   ├── time.go             # Time utilities
-│   │   └── min.go              # Min operation
-│   │
-│   ├── profiler/
-│   │   └── profiler.go         # Profiling integration
-│   │
-│   ├── stats/
-│   │   ├── tags.go             # Tag statistics
-│   │   ├── tags_test.go        # Tag tests
-│   │   └── types.go            # Statistics types
-│   │
-│   ├── storage/                # Database abstraction layer
-│   │   ├── address.go          # Address queries
-│   │   ├── balance.go          # Balance queries
-│   │   ├── blob_log.go         # Blob log queries
-│   │   ├── block.go            # Block queries
-│   │   ├── transaction.go      # Transaction queries
-│   │   ├── message.go          # Message queries
-│   │   ├── namespace.go        # Namespace queries
-│   │   ├── validator.go        # Validator queries
-│   │   ├── event.go            # Event queries
-│   │   ├── state.go            # State queries
-│   │   ├── ibc_*.go            # IBC queries
-│   │   ├── hl_*.go             # Hyperlane queries
-│   │   ├── postgres/           # PostgreSQL implementation
-│   │   │   └── *.go            # Repository implementations
-│   │   ├── types/              # Type definitions
-│   │   │   └── *.go            # Entity types
-│   │   ├── errors.go           # Storage errors
-│   │   ├── constant.go         # Constants
-│   │   ├── generic.go          # Generic queries
-│   │   ├── views.go            # View queries
-│   │   ├── mock/               # Mock implementations
-│   │   ├── constant_test.go    # Constant tests
-│   │   └── namespace_test.go   # Namespace tests
-│   │
-│   └── test_suite/             # Test utilities
-│       └── suite.go            # Test base classes
-│
-├── pkg/                        # Public packages (can be imported)
-│   ├── indexer/
-│   │   ├── indexer.go          # Indexer orchestration
-│   │   ├── module.go           # Module interface
-│   │   └── ...
-│   │
-│   ├── node/
-│   │   ├── client.go           # Node RPC client
-│   │   ├── blocks.go           # Block fetching
-│   │   ├── transactions.go     # Transaction fetching
-│   │   └── ...
-│   │
-│   └── types/
-│       ├── block.go            # Block types
-│       ├── transaction.go      # Transaction types
-│       └── ...
-│
-├── test/                       # Test fixtures and data
-│   ├── data/                  # Test data files
-│   ├── json/                  # JSON test fixtures
-│   └── newman/                # Postman tests
-│
-├── .env.example               # Environment template
-├── .gitignore                 # Git ignore rules
-├── docker-compose.yml         # Container orchestration
-├── go.mod                     # Go module definition
-├── go.sum                     # Go dependencies lock
-├── Makefile                   # Build automation
-├── HEADER                     # License header
-├── LICENSE                    # MIT License
-├── README.md                  # Project overview
-└── init.dev.sh               # Development initialization
+cmd/          # Application entry points (api, indexer, private_api, celestials)
+internal/     # Non-exportable packages (storage interfaces, postgres implementations, types)
+pkg/          # Importable packages (indexer pipeline, node clients, types)
+database/     # SQL scripts, materialized views, PostgreSQL functions
+configs/      # YAML configuration with env-var substitution
+test/         # Newman API test collection, test fixtures
 ```
 
-## Code Organization Principles
-
-### Internal vs Public
-
-- **`internal/`** - Packages not meant for external use (cannot be imported)
-- **`pkg/`** - Public packages that can be imported by other projects
-- **`cmd/`** - Executable applications (not importable)
-
-### Layered Architecture
-
-1. **Commands** (`cmd/`) - Application entry points
-2. **Business Logic** (`pkg/`) - Core algorithms and logic
-3. **Data Access** (`internal/storage/`) - Database queries
-4. **Utilities** (`internal/`) - Math, currency, profiling, etc.
-
-## Code Style Guide
-
-### Go Conventions
-
-Follow standard Go practices:
-
-```bash
-# Format code
-go fmt ./...
-
-# Run linter
-golangci-lint run
-
-# Run tests
-go test ./...
-```
-
-### Naming Conventions
-
-**Packages:**
-```go
-// Short, lowercase, no underscores
-package storage
-package blob
-package types
-```
-
-**Functions/Methods:**
-```go
-// Exported (public): Capitalized
-func NewRepository(db *sql.DB) *Repository {}
-
-// Unexported (private): lowercase
-func (r *Repository) getBlocks() []Block {}
-```
-
-**Constants:**
-```go
-const (
-    // Exported
-    DefaultBlockPeriod = 15
-
-    // Unexported
-    maxConnections = 100
-)
-```
-
-**Variables:**
-```go
-// Struct field names are capitalized
-type Block struct {
-    Height    int64
-    Hash      string
-    Timestamp time.Time
-}
-```
-
-### Error Handling
-
-```go
-import "github.com/pkg/errors"
-
-// Wrap errors with context
-if err != nil {
-    return errors.Wrap(err, "failed to fetch block")
-}
-
-// Create errors with context
-return errors.New("invalid address format")
-```
-
-### Testing
-
-Test files follow naming convention: `*_test.go`
-
-```go
-func TestBlockRepository_GetByHeight(t *testing.T) {
-    // Arrange
-    suite := testSuite.NewStorageSuite(t)
-    defer suite.Close()
-
-    // Act
-    block, err := suite.Repository.GetBlock(context.Background(), 100)
-
-    // Assert
-    require.NoError(t, err)
-    require.NotNil(t, block)
-    require.Equal(t, int64(100), block.Height)
-}
-```
-
-### Comments
-
-```go
-// Package storage provides database abstraction layer.
-package storage
-
-// Repository provides methods to access blockchain data.
-type Repository interface {
-    // GetBlock returns a block by height.
-    GetBlock(ctx context.Context, height int64) (*Block, error)
-}
-```
-
-## Contributing Workflow
-
-### 1. Fork & Clone
-
-```bash
-# Fork repository on GitHub
-# Clone your fork
-git clone https://github.com/YOUR_USERNAME/celestia-indexer.git
-cd celestia-indexer
-```
-
-### 2. Create Feature Branch
-
-```bash
-git checkout -b feature/your-feature-name
-```
-
-Branch naming:
-- `feature/` - New features
-- `fix/` - Bug fixes
-- `docs/` - Documentation
-- `refactor/` - Code improvements
-- `test/` - Test additions
-
-### 3. Make Changes
-
-```bash
-# Make your changes
-vim internal/storage/address.go
-
-# Run tests
-make test
-
-# Check code quality
-make lint
-
-# Format code
-go fmt ./...
-```
-
-### 4. Commit Changes
-
-Write meaningful commit messages:
-
-```bash
-git add .
-git commit -m "feat: add address filtering to API
-
-- Implement filtering by balance range
-- Add new database index for performance
-- Add comprehensive test coverage
-- Update API documentation
-"
-```
-
-Commit message format:
-```
-type(scope): subject
-
-body
-
-footer
-```
-
-Types:
-- `feat` - New feature
-- `fix` - Bug fix
-- `docs` - Documentation
-- `style` - Code style
-- `refactor` - Refactoring
-- `perf` - Performance
-- `test` - Tests
-
-### 5. Push & Create Pull Request
-
-```bash
-git push origin feature/your-feature-name
-```
-
-Then create a PR on GitHub with:
-- Clear title
-- Description of changes
-- Link to related issues
-- Screenshots/examples if applicable
-
-### 6. Review & Merge
-
-- Address review comments
-- Keep PR updated with main branch
-- Ensure CI checks pass
-- Get approval from maintainers
+See [Architecture](Architecture) for the full directory breakdown.
 
 ## Development Workflow
 
-### Setting Up Development Environment
+1. Fork the repository and create a feature branch:
+   ```bash
+   git checkout -b feature/my-feature   # new feature
+   git checkout -b fix/my-bug           # bug fix
+   git checkout -b docs/update-readme   # documentation
+   ```
 
-```bash
-# Initialize dev environment
-make init
+2. Make your changes with tests.
 
-# Start database and cache only
-docker-compose up -d db cache
+3. Run the full check before committing:
+   ```bash
+   make gc    # lint → test → git commit
+   ```
+   Or run steps individually:
+   ```bash
+   make lint
+   make test
+   ```
 
-# Run indexer locally
-make indexer
+4. Submit a pull request with a clear description of what and why.
 
-# In another terminal, run API
-make api
+5. Address review feedback.
+
+## Commit Message Format
+
+We use conventional commits with the following prefixes:
+
+```
+feat: add Hyperlane token indexing
+fix: correct block height overflow in ID calculation
+docs: update configuration reference
+refactor: split storage module into domain files
+test: add integration tests for IBC transfers
+deps: update celestia-app to v7.0.3
+chore: update license headers
 ```
 
-### Useful Make Commands
+## Code Standards
 
-```bash
-make init          # Initialize development
-make indexer       # Run indexer
-make api           # Run API
-make private_api   # Run private API
-make celestials    # Run celestials service
-make build         # Build all binaries
-make lint          # Run linter
-make test          # Run tests
-make gc m="msg"    # Lint, test, and commit
-make generate      # Generate code
-```
+### Go conventions
 
-### Database Development
+- Run `go fmt` and `golangci-lint` before every commit (`make lint`)
+- Use `zerolog` for logging — never `fmt.Print` in production paths
+- Use `errors.Wrap(err, "context")` from `github.com/pkg/errors`
+- Use storage interfaces only — never use concrete `postgres.*` types outside `internal/`
+- Use `github.com/bytedance/sonic` for JSON marshaling (faster than `encoding/json`)
 
-```bash
-# Connect to database
-docker-compose exec db psql -U postgres -d celestia
+### SPDX license headers
 
-# View tables
-\dt
-
-# View materialized views
-\dm
-
-# Quit
-\q
-```
-
-### Writing Tests
+Every new Go source file must begin with:
 
 ```go
-// tests use testify/assert and testify/require
-func TestNewAddress(t *testing.T) {
-    // Create test database
-    db := setupTestDB(t)
-    defer db.Close()
-
-    // Create repository
-    repo := NewRepository(db)
-
-    // Test
-    addr, err := repo.GetAddress(ctx, "celestia1abc...")
-    require.NoError(t, err)
-    assert.NotNil(t, addr)
-}
+// SPDX-FileCopyrightText: 2025 Bb Strategy Pte. Ltd. <celenium@baking-bad.org>
+// SPDX-License-Identifier: MIT
 ```
 
-## Code Review Checklist
-
-When reviewing PRs, check:
-
-- [ ] Code follows Go conventions
-- [ ] Tests are included and pass
-- [ ] Documentation is updated
-- [ ] Linting passes (`golangci-lint`)
-- [ ] No hardcoded values or secrets
-- [ ] Error handling is proper
-- [ ] Performance implications considered
-- [ ] Database schema changes documented
-- [ ] API changes documented
-- [ ] Breaking changes noted
-
-## Documentation Standards
-
-### API Documentation
-
-Use Swagger comments for endpoints:
-
-```go
-// @Summary Get block by height
-// @Tags Block
-// @Produce json
-// @Param height path integer true "Block Height"
-// @Success 200 {object} Block
-// @Failure 404 {object} ErrorResponse
-// @Router /v1/blocks/{height} [get]
-func (h *Handler) GetBlock(c echo.Context) error {
-    // implementation
-}
+Apply to all files automatically:
+```bash
+make license-header
 ```
 
-### Code Documentation
+### Enums
 
-Document public functions:
-
-```go
-// GetBlock retrieves a block by its height from the database.
-// Returns ErrNotFound if the block doesn't exist.
-func (r *Repository) GetBlock(ctx context.Context, height int64) (*Block, error) {
-    // implementation
-}
-```
-
-### Markdown Documentation
-
-- Use clear headings and hierarchy
-- Include code examples
-- Add table of contents for long documents
-- Link to related documentation
-- Keep examples working and up-to-date
-
-## Performance Profiling
+Enum types in `internal/storage/types/` are code-generated. **Never edit `*_enum.go` files manually.** After changing an enum definition, run:
 
 ```bash
-# CPU profiling
-go test -cpuprofile=cpu.prof ./...
-go tool pprof cpu.prof
-
-# Memory profiling
-go test -memprofile=mem.prof ./...
-go tool pprof mem.prof
-
-# Benchmarks
-go test -bench=. -benchmem ./...
+make generate
 ```
 
-## Security Considerations
+### Mocks
 
-When contributing:
+All storage interface mocks are auto-generated into `mock/` subdirectories. Add a `//go:generate` directive to your interface file, then run:
 
-1. **Don't commit secrets** - Use `.env.example` template
-2. **Validate inputs** - Never trust user input
-3. **SQL injection** - Use parameterized queries
-4. **Authentication** - Check API key validation
-5. **Rate limiting** - Respect rate limits
-6. **Error messages** - Don't leak internal details
-7. **Logging** - Don't log sensitive data
-8. **Dependencies** - Keep dependencies up-to-date
+```bash
+make generate
+```
 
-## Resources
+Never edit generated mock files manually.
 
-- **Go Documentation**: https://go.dev/doc/
-- **Celestia Docs**: https://docs.celestia.org/
-- **Echo Framework**: https://echo.labstack.com/
-- **PostgreSQL Docs**: https://www.postgresql.org/docs/
+### API handlers
 
-## Getting Help
+Every new handler must include Swagger annotations:
 
-- **GitHub Issues**: Ask questions in issues
-- **Discussions**: Use GitHub Discussions for ideas
+```go
+// @Summary     Get block info
+// @Tags        block
+// @ID          get-block
+// @Param       height path integer true "Block height" minimum(1)
+// @Produce     json
+// @Success     200 {object} responses.Block
+// @Failure     400 {object} Error
+// @Router      /v1/blocks/{height} [get]
+func (h *BlockHandler) Get(c echo.Context) error { ... }
+```
 
----
+After adding or changing handlers, regenerate the Swagger docs:
 
-Thank you for contributing to Celestia Indexer!
+```bash
+make api-docs
+# or together with mocks:
+make ga
+```
+
+## Adding a New Entity (Checklist)
+
+Follow this checklist to add a new indexed entity end-to-end:
+
+1. **Storage model** — add model struct + filter struct + interface `IFoo` in `internal/storage/`
+2. **Postgres implementation** — implement queries in `internal/storage/postgres/foo.go` using the subquery+JOIN pattern
+3. **Register in Storage struct** — `internal/storage/postgres/core.go`; add hypertable if time-series
+4. **Indexes** — add DB indexes in `internal/storage/postgres/index.go`
+5. **Transaction save/rollback** — add save and rollback methods in `internal/storage/postgres/transaction.go`
+6. **Mock** — add `//go:generate` directive, run `make generate`
+7. **Migration** — create a migration file in `internal/storage/postgres/migrations/` with both `up` and `down`
+8. **Parser / DecodeContext** — add parsing logic; assign deterministic ID via `idFromHeightAndPosition(height, position)`; accumulate into `dCtx` via `ctx.AddXxx()` methods
+9. **Storage module** — create `pkg/indexer/storage/foo.go` with a `saveFoo(ctx, tx, dCtx.Foos)` function; call it from `processBlockInTransaction` in `storage.go`
+10. **Rollback** — add rollback logic in `pkg/indexer/rollback/` if needed
+11. **API handler** — create `cmd/api/handler/foo.go` with Swagger annotations
+12. **Response DTO** — add response struct in `cmd/api/handler/responses/`
+13. **Routes** — register routes in `cmd/api/init.go`
+14. **Regenerate docs** — run `make ga`
+
+## Database Migrations
+
+- Migration files live in `internal/storage/postgres/migrations/`, named `YYYYMMDDNNNNNN_description.go`
+- Each file registers exactly one migration via `init()`
+- **Both `up` and `down` are required** — never leave `down` as a stub or TODO
+- `down` must fully revert everything `up` does
+
+## Testing Requirements
+
+- Write unit tests for all new logic
+- Write integration tests for new storage queries — these spin up a real TimescaleDB container (Docker required)
+- Use `testfixtures` for DB test data (fixtures live in `test/`)
+- Mocks are for handler/service tests only — never mock the database in integration tests
+- Ensure `make test` passes before submitting a PR
+
+## Security
+
+- Validate all external input (user requests, node responses)
+- Never commit secrets, tokens, or credentials
+- Be aware of OWASP Top 10: SQL injection, XSS, command injection, etc.
+- `gosec` linter is enabled and must pass
+
+## Release Process
+
+Releases are tagged from `master`. The Docker images are published automatically on tag push:
+
+| Image | Registry |
+|-------|----------|
+| `ghcr.io/celenium-io/celestia-indexer` | Indexer |
+| `ghcr.io/celenium-io/celestia-indexer-api` | Public API |
+| `ghcr.io/celenium-io/celestia-indexer-private-api` | Private API |
