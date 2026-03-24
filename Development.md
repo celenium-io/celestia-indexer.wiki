@@ -2,437 +2,230 @@
 
 ## Prerequisites
 
-Before setting up the development environment, ensure you have:
+| Tool | Minimum Version |
+|------|----------------|
+| Go | 1.26.x |
+| Docker + Docker Compose | latest stable |
+| Make | any |
+| golangci-lint | latest |
 
-- **Git** - Version control system
-- **Go 1.25+** - Latest Go runtime (download from https://go.dev/dl/)
-- **Docker & Docker Compose** - For containerized services
-- **Timescale+** - Database (or use Docker version)
-- **Make** - Build automation tool (pre-installed on macOS/Linux)
+For DB integration tests, Docker must be running (tests spin up a real TimescaleDB container via testcontainers).
 
 ## Initial Setup
-
-### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/celenium-io/celestia-indexer.git
 cd celestia-indexer
+make init      # chmod scripts + first-time dev setup
 ```
 
-### 2. Environment Configuration
+## Configuration
 
-Create a `.env` file in the project root with required variables:
+Configuration is provided via `configs/dipdup.yml` using `${ENV_VAR:-default}` substitution. Set environment variables in your shell or in a `.env` file loaded before running services.
 
-```bash
-cp .env.example .env
-```
+### Full Environment Variable Reference
 
-Edit `.env` and set the following **required** variables:
+#### Datasources
 
-```env
-# Celestia Node Configuration
-CELESTIA_NODE_URL=http://localhost:26657              # Consensus node RPC
-CELESTIA_NODE_API_URL=http://localhost:1317           # LCD API endpoint
-CELESTIA_DAL_API_URL=http://localhost:7654            # Data availability API
-CELESTIA_NODE_AUTH_TOKEN=<token-from-node>           # Node auth token
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CELESTIA_NODE_URL` | — | CometBFT RPC endpoint |
+| `CELESTIA_NODE_RPS` | — | RPC requests per second limit |
+| `CELESTIA_NODE_TIMEOUT` | — | RPC request timeout |
+| `CELESTIA_NODE_API_URL` | — | Celestia node REST API endpoint |
+| `CELESTIA_NODE_API_RPS` | — | REST API requests per second limit |
+| `CELESTIA_NODE_API_TIMEOUT` | — | REST API timeout |
+| `CELESTIA_NODE_WS_URL` | — | CometBFT WebSocket endpoint |
+| `CELESTIA_DAL_API_URL` | — | DAL API endpoint (blob retrieval) |
+| `CELESTIA_DAL_API_RPS` | — | DAL API requests per second limit |
+| `CELESTIA_DAL_API_TIMEOUT` | — | DAL API timeout |
+| `CELESTIALS_API_URL` | — | Celestials profile API endpoint |
+| `CELESTIALS_API_RPS` | — | Celestials API requests per second limit |
+| `CELESTIALS_API_TIMEOUT` | — | Celestials API timeout |
+| `CELENIUM_BLOBS_API_URL` | — | Celenium blobs API endpoint |
+| `CELENIUM_BLOBS_API_RPS` | — | Celenium blobs API requests per second limit |
+| `CELENIUM_BLOBS_API_TIMEOUT` | — | Celenium blobs API timeout |
 
-# Database Configuration
-POSTGRES_HOST=db                                       # or localhost
-POSTGRES_PORT=5432
-POSTGRES_USER=postgres
-POSTGRES_PASSWORD=<secure-password>
-POSTGRES_DB=celestia
+#### Database
 
-# Cache Configuration (optional)
-VALKEY_HOST=cache
-VALKEY_PORT=6379
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `POSTGRES_HOST` | `db` | PostgreSQL host |
+| `POSTGRES_PORT` | `5432` | PostgreSQL port |
+| `POSTGRES_USER` | — | PostgreSQL user |
+| `POSTGRES_PASSWORD` | — | PostgreSQL password |
+| `POSTGRES_DB` | `celestia` | Database name |
+| `POSTGRES_MAX_OPEN_CONNECTIONS` | `100` | Max open connections |
+| `POSTGRES_MAX_IDLE_CONNECTIONS` | `100` | Max idle connections |
+| `POSTGRES_MAX_LIFETIME_CONNECTIONS` | `0` | Max connection lifetime (0 = unlimited) |
 
-# API Configuration
-API_PORT=9876
-PRIVATE_API_PORT=9877
+#### Indexer
 
-# Logging
-LOG_LEVEL=info                                         # debug, info, warn, error
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `LOG_LEVEL` | `info` | Log level (`debug`, `info`, `warn`, `error`) |
+| `INDEXER_NAME` | `celestia_indexer` | Indexer instance name |
+| `INDEXER_BLOCK_PERIOD` | `15s` | Block polling period |
+| `INDEXER_SCRIPTS_DIR` | `./database` | Directory with SQL scripts and views |
+| `INDEXER_START_LEVEL` | — | Block height to start indexing from |
+| `INDEXER_REQUEST_BULK_SIZE` | `10` | Number of blocks fetched per bulk request |
+| `INDEXER_FETCH_CONCURRENCY` | `1` | Parallel block fetch goroutines |
+| `INDEXER_DISABLE_GZIP` | `false` | Disable gzip compression for node requests |
+| `NETWORK` | — | Network name (`celestia`, `mocha`, `arabica`) |
 
-# Indexing Parameters
-INDEXER_BLOCK_PERIOD=15                              # Seconds between blocks
-INDEXER_REQUEST_BULK_SIZE=10                         # Blocks per request
+#### Public API
 
-# Optional: Monitoring
-SENTRY_DSN=<sentry-dsn>
-PYROSCOPE_ENABLED=false
-PYROSCOPE_URL=http://localhost:4040
-```
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `API_HOST` | `0.0.0.0` | API bind address |
+| `API_PORT` | `9876` | API bind port |
+| `API_RATE_LIMIT` | `0` | Requests per second limit (0 = unlimited) |
+| `API_PROMETHEUS_ENABLED` | `true` | Enable Prometheus `/metrics` endpoint |
+| `API_REQUEST_TIMEOUT` | `30` | Request timeout in seconds |
+| `API_WEBSOCKET_ENABLED` | `true` | Enable WebSocket endpoint |
+| `API_WEBSOCKET_CLIENTS_PER_IP` | `10` | Max WebSocket connections per IP |
+| `BLOB_RECEIVER` | `dal_api` | Blob retrieval backend (`dal_api` or `celenium_blobs`) |
+| `CACHE_URL` | — | Valkey/Redis connection URL |
+| `CACHE_DEFAULT_TTL` | `5` | Default cache TTL in seconds |
+| `HYPERLANE_NODE_URL` | — | Hyperlane node URL for chain store |
+| `SENTRY_DSN` | — | Sentry DSN for error tracking |
 
-### 3. Install Dependencies
+#### Private API
 
-```bash
-go mod download
-go mod tidy
-```
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PRIVATE_API_HOST` | `0.0.0.0` | Private API bind address |
+| `PRIVATE_API_PORT` | `9877` | Private API bind port |
+| `PRIVATE_API_RATE_LIMIT` | `0` | Rate limit (0 = unlimited) |
+| `PRIVATE_API_REQUEST_TIMEOUT` | `30` | Request timeout in seconds |
 
-### 4. Initialize Development Environment
+#### Celestials
 
-Run the initialization script:
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CELESTIALS_CHAIN_ID` | `celestia-1` | Chain ID for Celestials indexer |
 
-```bash
-make init
-```
+#### Other
 
-This will set up the development environment and prepare the database.
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CELENIUM_ENV` | `production` | Environment name |
+| `PROFILER_SERVER` | — | Pyroscope profiler server URL |
 
-## Running the Application
+## Running Services
 
-### Using Docker Compose (Recommended for Local Development)
-
-Start all services:
+### All services via Docker Compose (recommended)
 
 ```bash
 make compose
+# equivalent to: docker-compose up -d --build
 ```
 
-This starts:
-- PostgreSQL database (localhost:5432)
-- Valkey cache (localhost:6379)
-- Indexer service
-- API service (localhost:9876)
-- Private API service (localhost:9877)
+This starts: TimescaleDB 15.8, Valkey 8.0.2, indexer, public API, private API.
 
-View logs:
+### Individual services
 
 ```bash
-docker-compose logs -f [service-name]
+make indexer      # go run ./cmd/indexer -c ./configs/dipdup.yml
+make api          # go run ./cmd/api -c ./configs/dipdup.yml
+make private_api  # go run ./cmd/private_api -c ./configs/dipdup.yml
+make celestials   # go run ./cmd/celestials -c ./configs/dipdup.yml
 ```
 
-Stop services:
+### Build binaries
 
 ```bash
-docker-compose down
-```
-
-### Running Individual Services Locally
-
-#### Start the Indexer
-
-```bash
-make indexer
-```
-
-Or manually:
-
-```bash
-cd cmd/indexer && go run . -c ../../configs/dipdup.yml
-```
-
-#### Start the Public API
-
-```bash
-make api
-```
-
-Or manually:
-
-```bash
-cd cmd/api && go run . -c ../../configs/dipdup.yml
-```
-
-#### Start the Private API
-
-```bash
-make private_api
-```
-
-#### Start the Celestials Service
-
-```bash
-make celestials
-```
-
-## Build Process
-
-### Building Binaries
-
-Create optimized binaries:
-
-```bash
-make build
-```
-
-This generates executables in the `bin/` directory:
-- `bin/indexer` - Main indexing service
-- `bin/api` - REST API service
-- `bin/private_api` - Internal API service
-- `bin/celestials` - Celestials service
-
-Build individual binaries:
-
-```bash
-cd cmd/indexer && go build -a -o ../../bin/indexer .
-```
-
-### Building Docker Images
-
-Build all Docker images:
-
-```bash
-docker-compose build
-```
-
-Build a specific image:
-
-```bash
-docker-compose build indexer
-docker-compose build api
+make build     # builds all binaries to ./bin/
+make clean     # removes ./bin/
 ```
 
 ## Testing
 
-### Run All Tests
-
 ```bash
-make test
+make test                                         # run all tests (parallel, 120s timeout)
+go test ./internal/storage/postgres/... -v        # run DB integration tests
+go test ./cmd/api/handler/... -timeout 30s        # run API handler tests
+go test ./... -run TestBlockByHeight -v           # run a specific test
+make test-api                                     # Newman API integration tests
+make cover                                        # generate HTML coverage report
 ```
 
-With coverage:
-
-```bash
-go test -cover -coverprofile=coverage.out ./...
-go tool cover -html=coverage.out
-```
-
-### Run Specific Tests
-
-```bash
-# Test a single package
-go test ./internal/storage/...
-
-# Test a specific test
-go test ./internal/storage/... -run TestBlockRepository
-
-# Verbose output
-go test -v ./...
-
-# Parallel execution
-go test -p 8 ./...
-```
-
-### Test Fixtures
-
-The codebase uses `testfixtures` for test data. Fixtures are located in test data directories and loaded before tests run.
-
-## Code Quality
-
-### Linting
-
-Run the linter:
-
-```bash
-make lint
-```
-
-Or manually:
-
-```bash
-golangci-lint run
-```
-
-### Formatting
-
-Format code:
-
-```bash
-go fmt ./...
-```
+> **Note:** DB integration tests require Docker running — they spin up a real TimescaleDB container via `testcontainers`.
 
 ## Code Generation
 
-Generate code for mocks, interfaces, and SQL:
-
 ```bash
-make generate
+make generate    # regenerate mocks (go.uber.org/mock) and enum types
+make api-docs    # regenerate Swagger docs (swag init)
+make ga          # generate + api-docs combined
 ```
 
-This regenerates:
-- Mock implementations
-- Storage interfaces
-- ORM generated code
-- Node type definitions
+Run `make generate` after:
+- Adding or changing a storage interface
+- Adding or changing enum types in `internal/storage/types/`
 
-## Database Management
+Never edit `*_enum.go` files manually — they are fully code-generated.
 
-### Database Initialization
-
-The database is automatically initialized on first run with:
-- Table schemas
-- Indexes
-- Partitions
-- Materialized views
-- Functions
-
-### Running Migrations
-
-Migrations are applied automatically by the indexer on startup. 
-
-To manually apply scripts:
+## Linting
 
 ```bash
-# Using psql
-psql -h localhost -U postgres -d celestia < database/views/00_block_stats_by_minute.sql
+make lint    # golangci-lint run
 ```
 
-### Database Shell
+Active linters to pay attention to: `zerologlint`, `musttag`, `gosec`, `containedctx`.
 
-Access the database:
+## Database Migrations
 
-```bash
-docker exec -it celestia-indexer-db-1 psql -U postgres -d celestia
-```
+Migrations live in `internal/storage/postgres/migrations/`, named by date (e.g., `20260320000001_description.go`).
 
-Or locally if PostgreSQL is installed:
-
-```bash
-psql -h localhost -U postgres -d celestia
-```
-
-## API Development
-
-### Swagger/OpenAPI Documentation
-
-Generate API documentation:
-
-```bash
-make api-docs
-```
-
-Access API docs at: `http://localhost:9876/v1/docs`
-
-### Adding New Endpoints
-
-1. Create handler in `cmd/api/handler/`
-2. Add request/response models
-3. Add enpoint in routes `cmd/api/init.go`
-3. Document with Swagger comments
-4. Add tests to route tests
-
-Example handler structure:
+Each file registers one migration via `init()`:
 
 ```go
-// GetBlock returns block information
-// @Summary Get block by height
-// @Tags Block
-// @Produce json
-// @Param height path integer true "Block Height"
-// @Success 200 {object} BlockResponse
-// @Router /v1/blocks/{height} [get]
-func (h *Handler) GetBlock(c echo.Context) error {
-    // handler implementation
+func init() {
+    Migrations.MustRegister(upXxx, downXxx)
 }
 ```
 
+Both `up` and `down` functions are required. Never leave `down` as a stub.
+
+**PostgreSQL-specific rollback notes:**
+- Removing an added enum value: `DELETE FROM pg_enum WHERE enumlabel = '...' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = '...')` — only safe if no rows use that value
+- Dropping a column: `ALTER TABLE ... DROP COLUMN IF EXISTS ...`
+- Dropping an index: `DROP INDEX IF EXISTS ...`
+
 ## Debugging
 
-### Enabling Debug Logging
+### Enable debug logging
 
-Set `LOG_LEVEL=debug` in `.env`:
+Set `LOG_LEVEL=debug` in your environment.
 
-```env
-LOG_LEVEL=debug
-```
-
-### Using Delve Debugger
+### Delve debugger
 
 ```bash
-# Install delve
-go install github.com/go-delve/delve/cmd/dlv@latest
-
-# Debug indexer
-dlv debug ./cmd/indexer
-
-# At dlv prompt
-(dlv) break main.main
-(dlv) continue
+dlv debug ./cmd/api -- -c ./configs/dipdup.yml
 ```
 
-### Profiling
+### Pyroscope profiling
 
-The application integrates Pyroscope for performance profiling:
+Set `PROFILER_SERVER` to your Pyroscope server URL. The profiler is initialized automatically when the variable is set.
 
-1. Enable in `.env`:
-
-```env
-PYROSCOPE_ENABLED=true
-PYROSCOPE_URL=http://localhost:4040
-```
-
-2. View profiles at the Pyroscope URL
-
-### Checking Database Connections
+### Direct DB access
 
 ```bash
-# Connect to database
-psql -h localhost -U postgres -d celestia
-
-# Check active connections
-SELECT count(*) FROM pg_stat_activity;
-
-# View slow queries
-SELECT query, calls, mean_exec_time 
-FROM pg_stat_statements 
-ORDER BY mean_exec_time DESC 
-LIMIT 10;
+docker-compose exec db psql -U $POSTGRES_USER -d $POSTGRES_DB
 ```
 
-## Performance Tuning
+## License Headers
 
-### Database Optimization
+All new Go source files must include SPDX license headers:
 
-1. **Enable Query Stats** (Docker Compose default):
-   - `-cpg_stat_statements.track=all` flag enables query tracking
-
-2. **Review Slow Queries**:
-   ```sql
-   SELECT * FROM pg_stat_statements 
-   ORDER BY mean_exec_time DESC LIMIT 20;
-   ```
-
-3. **Analyze Table Plans**:
-   ```sql
-   EXPLAIN ANALYZE SELECT * FROM blocks;
-   ```
-
-### Indexer Performance
-
-Adjust bulk size in `.env`:
-
-```env
-INDEXER_REQUEST_BULK_SIZE=20  # Increase for faster processing
+```go
+// SPDX-FileCopyrightText: 2025 Bb Strategy Pte. Ltd. <celenium@baking-bad.org>
+// SPDX-License-Identifier: MIT
 ```
 
-Adjust block period:
+Apply headers to all files automatically:
 
-```env
-INDEXER_BLOCK_PERIOD=15  # Lower for more frequent checks
+```bash
+make license-header
 ```
-
-## Development Best Practices
-
-1. **Always use transactions** for multi-step operations
-2. **Handle context cancellation** gracefully
-3. **Use dependency injection** for testability
-4. **Write unit tests** for new functions
-5. **Document public APIs** with godoc comments
-6. **Use structured logging** with zerolog
-7. **Validate input** in API handlers
-8. **Use error wrapping** with `pkg/errors`
-9. **Follow Go conventions** (gofmt, naming)
-
-## Contributing
-
-When contributing to the project:
-
-1. Create a feature branch: `git checkout -b feature/your-feature`
-2. Make changes and write tests
-3. Run tests and linting
-4. Push and create a pull request
-5. Address review comments
-6. Merge when approved
