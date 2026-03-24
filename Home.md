@@ -1,43 +1,34 @@
-# Celestia Indexer - Documentation Index
+# Celestia Indexer
 
-Welcome to the Celestia Indexer documentation. This is a comprehensive indexing solution for the Celestia blockchain written in Go.
+A Go-based blockchain indexer and REST API for the [Celestia](https://celestia.org) Data Availability network. Indexes blocks, transactions, messages, events, blobs, namespaces, validators, governance, IBC, Hyperlane, and rollups into PostgreSQL (TimescaleDB) and exposes them via a public Echo HTTP/WebSocket API and a private admin API.
 
-## Getting Started
+## Documentation
 
-**New to the project?** Start here:
+### Getting Started
 
-1. **[Quick Start Guide](Quick-start)** - Get running in 5 minutes with Docker Compose
-   - Prerequisites and initial setup
-   - Basic operations and troubleshooting
-   - API examples and configuration changes
+- [Quick Start](Quick-start) — get running in 5 minutes with Docker Compose
 
-## Core Documentation
+### Core Documentation
 
-### Understanding the System
-
-- **[Architecture](Architecture)** - How the system is designed and organized
-  - High-level system design
-  - Core components (Indexer, API, Storage)
-  - Data flow and processing pipeline
-  - Performance considerations
-  - Integration points
-
-### Building & Running
-
-- **[Development Guide](Development)** - Local development setup
-  - Prerequisites and dependencies
-  - Environment configuration
-  - Running services locally and with Docker
-  - Testing and code quality
-  - Debugging techniques
-  - Troubleshooting common issues
+- [Architecture](Architecture) — system design, components, data flow, and indexer pipeline
+- [Development](Development) — local setup, configuration, testing, and debugging
 
 ### Contributing
 
-- **[Contributing Guide](Contributing)** - How to contribute
-  - Project structure overview
-  - Code style and conventions
-  - Contribution workflow
-  - Development best practices
-  - Code review checklist
-  - Release process
+- [Contributing](Contributing) — project structure, code style, workflow, and adding new entities
+
+## Public APIs
+
+| Network | Base URL |
+|---------|----------|
+| Mainnet | `https://api-mainnet.celenium.io/v1` |
+| Mocha (testnet) | `https://api-mocha.celenium.io/v1` |
+| Arabica (devnet) | `https://api-arabica.celenium.io/v1` |
+
+Interactive API documentation: [api-docs.celenium.io](https://api-docs.celenium.io)
+
+## Quick Links
+
+- [GitHub Repository](https://github.com/celenium-io/celestia-indexer)
+- [Issue Tracker](https://github.com/celenium-io/celestia-indexer/issues)
+- [Discord](https://discord.gg/3k83Przqk8)
