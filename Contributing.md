@@ -48,7 +48,7 @@ fix: correct block height overflow in ID calculation
 docs: update configuration reference
 refactor: split storage module into domain files
 test: add integration tests for IBC transfers
-deps: update celestia-app to v7.0.3
+deps: update celestia-app to v10.4.0
 chore: update license headers
 ```
 
@@ -61,6 +61,8 @@ chore: update license headers
 - Use `errors.Wrap(err, "context")` from `github.com/pkg/errors`
 - Use storage interfaces only — never use concrete `postgres.*` types outside `internal/`
 - Use `github.com/bytedance/sonic` for JSON marshaling (faster than `encoding/json`)
+- Keep comments short (1–2 lines) and explain the non-obvious "why"
+- Repository queries go through `x.DB()` / `bun.IDB`, never `*database.Bun`, so they stay inside a transaction
 
 ### SPDX license headers
 
@@ -126,12 +128,12 @@ Follow this checklist to add a new indexed entity end-to-end:
 2. **Postgres implementation** — implement queries in `internal/storage/postgres/foo.go` using the subquery+JOIN pattern
 3. **Register in Storage struct** — `internal/storage/postgres/core.go`; add hypertable if time-series
 4. **Indexes** — add DB indexes in `internal/storage/postgres/index.go`
-5. **Transaction save/rollback** — add save and rollback methods in `internal/storage/postgres/transaction.go`
+5. **Saving and rollback** — plain inserts use `storage.Insert(ctx, tx, items...)`; plain rollbacks go into the `tx.RollbackByHeight(...)` list in `pkg/indexer/rollback/rollback.go` (the compiler will not remind you). Only non-trivial writes (`ON CONFLICT`, COPY, counters) get a method in the matching domain `*Tx` interface (`internal/storage/transaction.go`) and `internal/storage/postgres/transaction_<domain>.go`. Reads needed by the indexer go to the repository plus `storage.TxRepos` **and** `postgres.NewTxRepos`
 6. **Mock** — add `//go:generate` directive, run `make generate`
-7. **Migration** — create a migration file in `internal/storage/postgres/migrations/` with both `up` and `down`
+7. **Migration** — for changes to existing tables, add a migration in `internal/storage/postgres/migrations/` with both `up` and `down` (new tables and indexes are created on start)
 8. **Parser / DecodeContext** — add parsing logic; assign deterministic ID via `idFromHeightAndPosition(height, position)`; accumulate into `dCtx` via `ctx.AddXxx()` methods
-9. **Storage module** — create `pkg/indexer/storage/foo.go` with a `saveFoo(ctx, tx, dCtx.Foos)` function; call it from `processBlockInTransaction` in `storage.go`
-10. **Rollback** — add rollback logic in `pkg/indexer/rollback/` if needed
+9. **Storage module** — create `pkg/indexer/storage/foo.go` with a `saveFoo(ctx, tx, dCtx.Foos)` function, `tx` typed as the domain interface (e.g. `storage.IbcTx`); call it from `processBlockInTransaction` in `storage.go`
+10. **Indexer reads** — do not reuse API list methods on hot paths: `limitScope` replaces limits above 100 with 10 and adds joins. Write a lean query with explicit `ORDER BY`
 11. **API handler** — create `cmd/api/handler/foo.go` with Swagger annotations
 12. **Response DTO** — add response struct in `cmd/api/handler/responses/`
 13. **Routes** — register routes in `cmd/api/init.go`

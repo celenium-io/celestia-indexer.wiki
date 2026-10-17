@@ -52,7 +52,7 @@ cmd/
     ibc_relayer/        # IBC relayer data
     markdown/           # Markdown rendering utilities
   private_api/          # Admin API
-    handler/            # Admin route handlers
+    handler/            # Admin route handlers (rollup management)
   celestials/           # Off-chain Celestials data indexer
 
 pkg/
@@ -74,7 +74,10 @@ pkg/
 
 internal/
   storage/              # Domain model structs + storage interfaces (IXxx)
+    transaction.go      # Block transaction: Transaction, domain *Tx interfaces, Insert, TxRepos
     postgres/           # Bun ORM implementations of all interfaces
+      transaction.go    # BeginTransaction, Insert, RollbackByHeight, NewTxRepos, block writes
+      transaction_*.go  # Domain writes/rollbacks: account, namespace, staking, gov, ibc, hyperlane, zkism, rollup
       migrations/       # Database migrations (named by date)
     types/              # Enums (MsgType, EventType, ModuleType, etc.)
     mock/               # Auto-generated mocks
@@ -83,6 +86,7 @@ internal/
   math/                 # Math utilities
   pool/                 # sync.Pool wrappers for reusing slices
   profiler/             # Pyroscope profiler integration
+  realip/               # Client IP extraction behind trusted proxies
   stats/                # Statistics calculations
   test_suite/           # Shared DB test suite helpers
 
@@ -121,11 +125,28 @@ Joined relation columns use the `__` separator: `"celestial.id AS celestials__id
 
 Transaction and message IDs are computed at parse time as `height<<24 | position` (5 bytes height + 3 bytes position). This removes autoincrement sequences for those tables and allows bulk COPY inserts. Genesis block (height=0) uses `position+1` to avoid zero IDs.
 
+### Block Transaction
+
+Each block is written in one DB transaction (`internal/storage/transaction.go`):
+
+```go
+tx, _ := postgres.BeginTransaction(ctx, module.storage)
+defer tx.Close(ctx)
+repos := module.reposFactory(tx)            // postgres.NewTxRepos: repositories bound to tx
+state, _ := repos.State.ByName(ctx, name)   // reads see the tx's own writes
+// writes via tx.*, tx.Flush() — then tx.HandleError() on failure
+```
+
+- `Transaction` holds **writes and rollbacks only**. It embeds `sdk.Transaction` and the domain interfaces `BlockTx`, `AccountTx`, `NamespaceTx`, `StakingTx`, `GovTx`, `IbcTx`, `HyperlaneTx`, `ZkIsmTx`, `RollupTx`.
+- **Reads** inside the transaction go through `storage.TxRepos` (repositories bound to the tx), never through getters on `Transaction`.
+- **Plain inserts** use `storage.Insert(ctx, tx, items...)`; **plain rollbacks** (`DELETE ... WHERE height = ?`) are listed in `tx.RollbackByHeight(...)` in `pkg/indexer/rollback/rollback.go`.
+- Repository constructors take `bun.IDB`, so the same repository runs on the pool or inside a transaction.
+
 ### TimescaleDB Hypertables
 
 The following tables are time-series hypertables (partitioned by `time`, 1-month chunks):
 
-`block`, `block_stats`, `tx`, `message`, `event`, `namespace_message`, `blob_log`, `jail`, `staking_log`, `vote`, `ibc_transfer`, `hl_transfer`, `signal_version`, `forwarding`, `zk_ism_update`, `zk_ism_message`
+`block`, `block_stats`, `tx`, `message`, `event`, `namespace_message`, `blob_log`, `jail`, `staking_log`, `vote`, `ibc_transfer`, `hl_transfer`, `signal_version`, `forwarding`, `zk_ism_update`, `zk_ism_message`, `validator_bond_update`
 
 ### Materialized Views
 
@@ -148,9 +169,18 @@ Analytics views in `database/views/` cover:
 
 The `pkg/indexer/storage/` module is split into domain-specific files to keep concerns separate:
 
-`blob.go`, `forwarding.go`, `grants.go`, `hyperlane.go`, `ibc.go`, `igp.go`, `proposals.go`, `signal.go`, `upgrades.go`, `vesting.go`, `zkism.go`
+`address.go`, `blob.go`, `block_signature.go`, `constants.go`, `delegations.go`, `forwarding.go`, `grants.go`, `hyperlane.go`, `ibc.go`, `igp.go`, `message.go`, `proposals.go`, `signal.go`, `state.go`, `upgrades.go`, `validators.go`, `vesting.go`, `zkism.go`
 
-Each file implements a `saveXxx(ctx, tx, dCtx.Xxxx)` function called from `processBlockInTransaction` in `storage.go`.
+Each file implements a `saveXxx(ctx, tx, dCtx.Xxx)` function called from `processBlockInTransaction` in `storage.go`. Helpers take the narrowest transaction type they need (`storage.IbcTx`, `storage.StakingTx`, …).
+
+### Chain Logic Mirrored by the Indexer
+
+Some state is computed by the indexer from chain data alone, without node queries, mirroring the corresponding `celestia-app` modules:
+
+- **`x/signal`** (`pkg/indexer/storage/signal.go`) — validator power snapshot per block, signal tally with `signal.Threshold`, upgrade statuses (`processing` → `waiting_upgrade` → applied, or `skipped`), `expected_upgrade_height`.
+- **`x/gov`** (`pkg/indexer/storage/proposals.go`) — proposal tally, including expedited proposals.
+- **`x/forwarding`** (`pkg/indexer/storage/forwarding.go`) — forwarding accounts as of celestia-app v10.
+- **Validator updates** — validator power, status and bond update history (`validator_bond_update`).
 
 ## API
 
@@ -164,27 +194,34 @@ Each file implements a `saveXxx(ctx, tx, dCtx.Xxxx)` function called from `proce
 | `/block` | Block list, by height; events, messages, stats, blobs, ODS |
 | `/tx` | Transaction list, by hash; events, messages, blobs |
 | `/address` | Address list, by hash; txs, messages, blobs, delegations, grants, votes, stats |
-| `/namespace` | Namespace list, by ID/version; messages, blobs, rollups |
+| `/namespace`, `/namespace_by_hash` | Namespace list, by ID/version or hash; messages, blobs, rollups |
 | `/blob` | Blob retrieval, metadata, proofs |
-| `/validators` | Validator list; blocks, uptime, delegators, jails, votes, metrics |
+| `/validators` | Validator list; blocks, uptime, delegators, jails, votes, messages, metrics, bond updates |
 | `/stats` | Summary, series, TPS, rollup stats, namespace usage, staking, IBC, Hyperlane |
 | `/gas` | Gas price estimates (PFB, priority) |
-| `/rollup` | Rollup leaderboard; blobs, namespaces, providers, stats |
+| `/rollup` | Rollup leaderboard; blobs, namespaces, providers, stats, distribution, CSV export |
 | `/proposal` | Governance proposals and votes |
 | `/ibc` | IBC clients, connections, channels, transfers, relayers |
 | `/hyperlane` | Hyperlane mailboxes, tokens, transfers, IGPs, domains, ZK-ISM |
-| `/signal` | Signal upgrades |
+| `/signal` | Validator signals; upgrades and upgrade by version |
 | `/vesting` | Vesting periods |
 | `/forwarding` | Forwarding accounts |
 | `/ws` | WebSocket subscription |
+| `/docs`, `/swagger/doc.json` | API documentation |
+
+Prometheus metrics are served at `/metrics` when `API_PROMETHEUS_ENABLED=true`.
 
 ### WebSocket
 
 Real-time block/tx/event notifications. Skipped during initial sync (when `time.Since(block.Time) > 1 hour`).
 
-### Authentication
+### Client IP and Proxies
 
-API key via `apikey` request header. Keys are managed through the Private API.
+Rate limiting and per-IP WebSocket limits use the client IP. `X-Forwarded-For` is trusted only from addresses listed in `API_TRUSTED_PROXIES` (comma-separated IPs or CIDRs); otherwise the direct peer address is used.
+
+### Private API
+
+Admin endpoints under `/v1/auth`: rollup create/update/delete/verify, list of unverified rollups, bulk import. Authentication uses an API key in the `Authorization` header, checked against the `apikey` table; delete, verify and the unverified list also require an admin key.
 
 ## Key Libraries
 
@@ -192,8 +229,8 @@ API key via `apikey` request header. Keys are managed through the Private API.
 |---------|---------|
 | HTTP | `github.com/labstack/echo/v4` |
 | ORM | `github.com/uptrace/bun` + `github.com/jackc/pgx/v5` |
-| Blockchain | `github.com/celestiaorg/celestia-app/v7`, `github.com/cometbft/cometbft` |
-| Cosmos | `github.com/cosmos/cosmos-sdk`, `github.com/cosmos/ibc-go/v8` |
+| Blockchain | `github.com/celestiaorg/celestia-app/v10`, `github.com/cometbft/cometbft` (celestia-core fork) |
+| Cosmos | `github.com/cosmos/cosmos-sdk`, `github.com/cosmos/ibc-go/v8` (celestiaorg forks) |
 | Cache | `github.com/valkey-io/valkey-go` |
 | Logging | `github.com/rs/zerolog` |
 | Validation | `github.com/go-playground/validator/v10` |
@@ -211,7 +248,7 @@ API key via `apikey` request header. Keys are managed through the Private API.
 |----------|---------|
 | Blockchain | Block, BlockStats, Tx, Message, Event |
 | DA / Blobs | Namespace, NamespaceMessage, BlobLog |
-| Validators | Validator, ValidatorStats, Delegation, Redelegation, Undelegation, Jail, StakingLog |
+| Validators | Validator, ValidatorStats, ValidatorBondUpdate, Delegation, Redelegation, Undelegation, Jail, StakingLog |
 | Accounts | Address, Balance, Grant |
 | Vesting | VestingAccount, VestingPeriod |
 | Governance | Proposal, Vote, Signal, SignalVersion, Upgrade |
@@ -226,6 +263,6 @@ API key via `apikey` request header. Keys are managed through the Private API.
 - **Bulk COPY** — transactions, messages, blob logs, and address-message mappings use PostgreSQL COPY protocol instead of INSERT
 - **Connection pooling** — configurable via `POSTGRES_MAX_OPEN_CONNECTIONS` / `POSTGRES_MAX_IDLE_CONNECTIONS`
 - **Valkey caching** — API responses cached with configurable TTL
-- **Adaptive sync** — receiver adjusts fetch concurrency based on chain distance
+- **Parallel fetching** — receiver fetches blocks in bulk (`INDEXER_REQUEST_BULK_SIZE`) with `INDEXER_FETCH_CONCURRENCY` workers and backpressure
 - **`sync.Pool` reuse** — hot-path slice allocations use `internal/pool`
 - **Message type bitmask** — 115-bit vector for efficient multi-type filtering

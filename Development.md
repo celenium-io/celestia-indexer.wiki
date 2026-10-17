@@ -4,10 +4,11 @@
 
 | Tool | Minimum Version |
 |------|----------------|
-| Go | 1.26.x |
+| Go | 1.27.x |
 | Docker + Docker Compose | latest stable |
 | Make | any |
 | golangci-lint | latest |
+| govulncheck, go-licenses | optional (`make vulncheck`, `make check-licenses`) |
 
 For DB integration tests, Docker must be running (tests spin up a real TimescaleDB container via testcontainers).
 
@@ -21,7 +22,7 @@ make init      # chmod scripts + first-time dev setup
 
 ## Configuration
 
-Configuration is provided via `configs/dipdup.yml` using `${ENV_VAR:-default}` substitution. Set environment variables in your shell or in a `.env` file loaded before running services.
+Configuration is provided via `configs/dipdup.yml` using `${ENV_VAR:-default}` substitution. Set environment variables in your shell or in a `.env` file loaded before running services. Start from `.env.example`.
 
 ### Full Environment Variable Reference
 
@@ -30,21 +31,22 @@ Configuration is provided via `configs/dipdup.yml` using `${ENV_VAR:-default}` s
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `CELESTIA_NODE_URL` | — | CometBFT RPC endpoint |
-| `CELESTIA_NODE_RPS` | — | RPC requests per second limit |
-| `CELESTIA_NODE_TIMEOUT` | — | RPC request timeout |
+| `CELESTIA_NODE_RPS` | `50` | RPC requests per second limit |
+| `CELESTIA_NODE_TIMEOUT` | `60` | RPC request timeout, seconds |
 | `CELESTIA_NODE_API_URL` | — | Celestia node REST API endpoint |
-| `CELESTIA_NODE_API_RPS` | — | REST API requests per second limit |
-| `CELESTIA_NODE_API_TIMEOUT` | — | REST API timeout |
+| `CELESTIA_NODE_API_RPS` | `50` | REST API requests per second limit |
+| `CELESTIA_NODE_API_TIMEOUT` | `60` | REST API timeout, seconds |
 | `CELESTIA_NODE_WS_URL` | — | CometBFT WebSocket endpoint |
 | `CELESTIA_DAL_API_URL` | — | DAL API endpoint (blob retrieval) |
-| `CELESTIA_DAL_API_RPS` | — | DAL API requests per second limit |
-| `CELESTIA_DAL_API_TIMEOUT` | — | DAL API timeout |
-| `CELESTIALS_API_URL` | — | Celestials profile API endpoint |
-| `CELESTIALS_API_RPS` | — | Celestials API requests per second limit |
-| `CELESTIALS_API_TIMEOUT` | — | Celestials API timeout |
+| `CELESTIA_DAL_API_RPS` | `50` | DAL API requests per second limit |
+| `CELESTIA_DAL_API_TIMEOUT` | `10` | DAL API timeout, seconds |
+| `CELESTIALS_API_URL` | `https://api.stage.celestials.id` | Celestials profile API endpoint |
+| `CELESTIALS_API_RPS` | `50` | Celestials API requests per second limit |
+| `CELESTIALS_API_TIMEOUT` | `10` | Celestials API timeout, seconds |
 | `CELENIUM_BLOBS_API_URL` | — | Celenium blobs API endpoint |
-| `CELENIUM_BLOBS_API_RPS` | — | Celenium blobs API requests per second limit |
-| `CELENIUM_BLOBS_API_TIMEOUT` | — | Celenium blobs API timeout |
+| `CELENIUM_BLOBS_API_RPS` | `50` | Celenium blobs API requests per second limit |
+| `CELENIUM_BLOBS_API_TIMEOUT` | `10` | Celenium blobs API timeout, seconds |
+| `CELESTIA_NODE_AUTH_TOKEN` | — | Auth token for the DAL node (public API blob requests) |
 
 #### Database
 
@@ -64,14 +66,15 @@ Configuration is provided via `configs/dipdup.yml` using `${ENV_VAR:-default}` s
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `LOG_LEVEL` | `info` | Log level (`debug`, `info`, `warn`, `error`) |
+| `LOGGER` | `console` | Log format (`console` or `json`) |
 | `INDEXER_NAME` | `celestia_indexer` | Indexer instance name |
-| `INDEXER_BLOCK_PERIOD` | `15s` | Block polling period |
+| `INDEXER_BLOCK_PERIOD` | `15` | Block polling period, seconds |
 | `INDEXER_SCRIPTS_DIR` | `./database` | Directory with SQL scripts and views |
-| `INDEXER_START_LEVEL` | — | Block height to start indexing from |
 | `INDEXER_REQUEST_BULK_SIZE` | `10` | Number of blocks fetched per bulk request |
 | `INDEXER_FETCH_CONCURRENCY` | `1` | Parallel block fetch goroutines |
 | `INDEXER_DISABLE_GZIP` | `false` | Disable gzip compression for node requests |
-| `NETWORK` | — | Network name (`celestia`, `mocha`, `arabica`) |
+
+The start height is set by `indexer.start_level` in the YAML config (it is not mapped to an env var in `configs/dipdup.yml`). Indexing never starts below the genesis `initial_height`. The chain ID comes from the node, not from config.
 
 #### Public API
 
@@ -88,6 +91,7 @@ Configuration is provided via `configs/dipdup.yml` using `${ENV_VAR:-default}` s
 | `CACHE_URL` | — | Valkey/Redis connection URL |
 | `CACHE_DEFAULT_TTL` | `5` | Default cache TTL in seconds |
 | `HYPERLANE_NODE_URL` | — | Hyperlane node URL for chain store |
+| `API_TRUSTED_PROXIES` | — | Comma-separated IPs/CIDRs whose `X-Forwarded-For` is trusted |
 | `SENTRY_DSN` | — | Sentry DSN for error tracking |
 
 #### Private API
@@ -121,7 +125,7 @@ make compose
 # equivalent to: docker-compose up -d --build
 ```
 
-This starts: TimescaleDB 15.8, Valkey 8.0.2, indexer, public API, private API.
+This starts: TimescaleDB (`timescale/timescaledb-ha:pg15.8-ts2.17.0-all`), Valkey 8.0.2, indexer, public API, private API. The Celestials indexer is not in the compose file; run it with `make celestials` or build `build/celestials/Dockerfile`.
 
 ### Individual services
 
@@ -148,9 +152,18 @@ go test ./cmd/api/handler/... -timeout 30s        # run API handler tests
 go test ./... -run TestBlockByHeight -v           # run a specific test
 make test-api                                     # Newman API integration tests
 make cover                                        # generate HTML coverage report
+make vulncheck                                    # govulncheck ./...
+make check-licenses                               # check dependency licenses
 ```
 
 > **Note:** DB integration tests require Docker running — they spin up a real TimescaleDB container via `testcontainers`.
+
+Test conventions:
+
+- Use `t.Context()` (`s.T().Context()` in suites, `b.Context()` in benchmarks) instead of `context.Background()`. Exception: `t.Cleanup` callbacks run after the test context is canceled, so use `context.Background()` there.
+- Defer `tx.Rollback` / `tx.Close` inside the test, not in cleanup: a transaction begun on a canceled context is rolled back by `database/sql`.
+- Mocks do not apply SQL semantics or `limitScope`, so a new indexer read method needs a DB test. Use `NewTxRepos(tx)` to read uncommitted data in `TransactionTestSuite`.
+- Avoid `0x`-prefixed strings in YAML fixtures: testfixtures treats them as hex `bytea`.
 
 ## Code Generation
 
@@ -166,6 +179,8 @@ Run `make generate` after:
 
 Never edit `*_enum.go` files manually — they are fully code-generated.
 
+`internal/storage/mock/tx_repos.go` is the one hand-written mock: `mock.NewTxRepos(ctrl)` returns typed repository mocks. Keep it in sync with `storage.TxRepos`.
+
 ## Linting
 
 ```bash
@@ -173,6 +188,8 @@ make lint    # golangci-lint run
 ```
 
 Active linters to pay attention to: `zerologlint`, `musttag`, `gosec`, `containedctx`.
+
+Do not run `golangci-lint --fix`: it applies `usetesting` rewrites across the repo, including cleanup contexts.
 
 ## Database Migrations
 
@@ -187,6 +204,8 @@ func init() {
 ```
 
 Both `up` and `down` functions are required. Never leave `down` as a stub.
+
+New indexes do not need a migration: `createIndices` in `internal/storage/postgres/index.go` runs on every start with `IF NOT EXISTS`.
 
 **PostgreSQL-specific rollback notes:**
 - Removing an added enum value: `DELETE FROM pg_enum WHERE enumlabel = '...' AND enumtypid = (SELECT oid FROM pg_type WHERE typname = '...')` — only safe if no rows use that value
