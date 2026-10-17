@@ -23,7 +23,6 @@ A Go-based blockchain indexer and REST API for the [Celestia](https://celestia.o
 |---------|----------|
 | Mainnet | `https://api-mainnet.celenium.io/v1` |
 | Mocha (testnet) | `https://api-mocha.celenium.io/v1` |
-| Arabica (devnet) | `https://api-arabica.celenium.io/v1` |
 
 Interactive API documentation: [api-docs.celenium.io](https://api-docs.celenium.io)
 
